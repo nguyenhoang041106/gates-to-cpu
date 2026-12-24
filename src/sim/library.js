@@ -102,6 +102,43 @@ export function standardLibrary() {
     c.out('out', range(4).map((i) => c.gate('DEC2', { a: c.bits(c.in('a'), 1, 0), en: c.bit(bank, i) })));
   });
 
+
+  // ---- wiring only: splitting and joining buses (no gates) ----
+  for (const width of [2, 4, 16]) {
+    const outs = Object.fromEntries(range(width).map((i) => [`b${i}`, 1]));
+    chip(`SPLIT${width}`, { in: width }, outs, (c) => range(width).forEach((i) => c.out(`b${i}`, c.bit(c.in('in'), i))));
+    if (width === 16) continue;
+    chip(`JOIN${width}`, outs, { out: width }, (c) => c.out('out', range(width).map((i) => c.in(`b${i}`))));
+  }
+  chip('FIELDS', { instr: 16 }, { op: 4, rd: 3, rs: 3, rt: 3, addr: 12 }, (c) => {
+    c.out('op', c.bits(c.in('instr'), 15, 12));
+    c.out('rd', c.bits(c.in('instr'), 11, 9));
+    c.out('rs', c.bits(c.in('instr'), 8, 6));
+    c.out('rt', c.bits(c.in('instr'), 5, 3));
+    c.out('addr', c.bits(c.in('instr'), 11, 0));
+  });
+
+  // ---- four-bit parts used in the levels ----
+  chip('ADD4', { a: 4, b: 4, cin: 1 }, { sum: 4, cout: 1 }, (c) => {
+    let carry = c.in('cin');
+    const sum = range(4).map((i) => {
+      const fa = c.part('FA', { a: c.bit(c.in('a'), i), b: c.bit(c.in('b'), i), cin: carry });
+      carry = fa.cout;
+      return fa.sum;
+    });
+    c.out('sum', sum);
+    c.out('cout', carry);
+  });
+  chip('INC4', { a: 4 }, { out: 4 }, (c) => c.out('out', c.part('ADD4', { a: c.in('a'), cin: c.high() }).sum));
+  for (const op of ['AND', 'OR', 'XOR']) {
+    chip(`${op}4`, { a: 4, b: 4 }, { out: 4 }, (c) => {
+      c.out('out', range(4).map((i) => c.gate(op, { a: c.bit(c.in('a'), i), b: c.bit(c.in('b'), i) })));
+    });
+  }
+  chip('MUX4B', { a: 4, b: 4, sel: 1 }, { out: 4 }, (c) => {
+    c.out('out', range(4).map((i) => c.gate('MUX', { a: c.bit(c.in('a'), i), b: c.bit(c.in('b'), i), sel: c.in('sel') })));
+  });
+
   // ---- memory ----
   // D latch: follows d while en is high, remembers when en goes low.
   chip('DLATCH', { d: 1, en: 1 }, { q: 1, nq: 1 }, (c) => {
@@ -124,7 +161,7 @@ export function standardLibrary() {
     c.connect(c.gate('MUX', { a: ff.q, b: c.in('d'), sel: c.in('load') }), ff.pin('d'));
     c.out('q', ff.q);
   });
-  for (const width of [3, 8, 12]) {
+  for (const width of [3, 4, 8, 12]) {
     chip(`REG${width}`, { d: width, load: 1, clk: 1 }, { q: width }, (c) => {
       c.out('q', range(width).map((i) => c.gate('BIT', { d: c.bit(c.in('d'), i), load: c.in('load'), clk: c.in('clk') }, `b${i}`)));
     });
@@ -213,6 +250,12 @@ export function standardLibrary() {
       and(c.in('jn'), n),
     ));
   });
+  // Three flip-flops that remember what the last calculation looked like.
+  chip('FLAGS', { zero: 1, carry: 1, neg: 1, load: 1, clk: 1 }, { flags: 3, cy: 1 }, (c) => {
+    const reg = c.part('REG3', { d: [c.in('zero'), c.in('carry'), c.in('neg')], load: c.in('load'), clk: c.in('clk') }, 'reg');
+    c.out('flags', reg.q);
+    c.out('cy', c.bit(reg.q, 1));
+  });
   // Eight 12-bit registers in a line: push shifts down, pop shifts up.
   chip('STACK', { in: 12, push: 1, pop: 1, clk: 1 }, { top: 12 }, (c) => {
     const move = c.gate('OR', { a: c.in('push'), b: c.in('pop') });
@@ -235,26 +278,29 @@ export function standardLibrary() {
   chip('CPU', { clk: 1, instr: 16, rdata: 8 }, { pc: 12, addr: 8, wdata: 8, we: 1, re: 1, halted: 1 }, (c) => {
     const instr = c.in('instr');
     const clk = c.in('clk');
+    const f = c.part('FIELDS', { instr }, 'fields');
     const ctl = c.part('CONTROL', { instr }, 'control');
-    const pc = c.part('REG12', { load: c.high(), clk }, 'pc');
-    const inc = c.part('INC12', { a: pc.q }, 'inc');
-    const asel = c.part('MUX3B', { a: c.bits(instr, 8, 6), b: c.bits(instr, 11, 9), sel: ctl.useRd }, 'asel');
-    const bsel = c.part('MUX3B', { a: c.bits(instr, 5, 3), b: c.bits(instr, 11, 9), sel: ctl.isST }, 'bsel');
-    const regs = c.part('REGFILE', { waddr: c.bits(instr, 11, 9), we: ctl.regWrite, raddrA: asel.out, raddrB: bsel.out, clk }, 'regs');
+    const asel = c.part('MUX3B', { a: f.rs, b: f.rd, sel: ctl.useRd }, 'asel');
+    const bsel = c.part('MUX3B', { a: f.rt, b: f.rd, sel: ctl.isST }, 'bsel');
+    const regs = c.part('REGFILE', { waddr: f.rd, we: ctl.regWrite, raddrA: asel.out, raddrB: bsel.out, clk }, 'regs');
     const operand = c.part('BSELECT', { reg: regs.b, instr, imm8: ctl.imm8, imm6: ctl.imm6 }, 'operand');
-    const flags = c.part('REG3', { load: ctl.flagWrite, clk }, 'flags');
-    const alu = c.part('ALU', { a: regs.a, b: operand.out, op: ctl.aluOp, cin: c.bit(flags.q, 1) }, 'alu');
-    c.connect([alu.zero, alu.carry, alu.neg], flags.pin('d'));
+    const alu = c.part('ALU', { a: regs.a, b: operand.out, op: ctl.aluOp }, 'alu');
+    const flags = c.part('FLAGS', { zero: alu.zero, carry: alu.carry, neg: alu.neg, load: ctl.flagWrite, clk }, 'flags');
+    c.connect(flags.cy, alu.pin('cin'));
     const wb = c.part('WBSELECT', { alu: alu.out, mem: c.in('rdata'), instr, wbImm: ctl.wbImm, wbMem: ctl.wbMem }, 'writeback');
     c.connect(wb.out, regs.pin('wdata'));
+
+    const pc = c.part('REG12', { load: c.high(), clk }, 'pc');
+    const inc = c.part('INC12', { a: pc.q }, 'inc');
     const branch = c.part('BRANCH', {
-      flags: flags.q, jmp: ctl.jmp, jz: ctl.jz, jnz: ctl.jnz, jc: ctl.jc, jnc: ctl.jnc, jn: ctl.jn, call: ctl.call,
+      flags: flags.flags, jmp: ctl.jmp, jz: ctl.jz, jnz: ctl.jnz, jc: ctl.jc, jnc: ctl.jnc, jn: ctl.jn, call: ctl.call,
     }, 'branch');
     const stack = c.part('STACK', { in: inc.out, push: ctl.call, pop: ctl.ret, clk }, 'stack');
     const next = c.part('NEXTPC', {
-      pc: pc.q, inc: inc.out, target: c.bits(instr, 11, 0), top: stack.top, take: branch.take, ret: ctl.ret, halt: ctl.halt,
+      pc: pc.q, inc: inc.out, target: f.addr, top: stack.top, take: branch.take, ret: ctl.ret, halt: ctl.halt,
     }, 'nextpc');
     c.connect(next.next, pc.pin('d'));
+
     c.out('pc', pc.q);
     c.out('addr', alu.out);
     c.out('wdata', regs.b);

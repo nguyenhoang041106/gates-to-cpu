@@ -22,7 +22,7 @@ const flip = (path) => net.dffs.findIndex((f) => f.path === path);
 const register = (path, width) => Array.from({ length: width }, (_, i) => `dut.ff${flip(`${path}.b${i}.ff`)}`).reverse().join(', ');
 
 function testbench(cycles) {
-  const dumps = [register('pc', 12), ...[1, 2, 3, 4, 5, 6, 7].map((r) => register(`regs.r${r}`, 8)), register('flags', 3),
+  const dumps = [register('pc', 12), ...[1, 2, 3, 4, 5, 6, 7].map((r) => register(`regs.r${r}`, 8)), register('flags.reg', 3),
     ...[0, 1, 2, 3, 4, 5, 6, 7].map((s) => register(`stack.s${s}`, 12))];
   return `\`timescale 1ns/1ns
 module tb;

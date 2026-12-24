@@ -26,7 +26,7 @@ export class GateCpu {
     this.probe = {
       pc: register('pc', 12),
       regs: [1, 2, 3, 4, 5, 6, 7].map((r) => register(`regs.r${r}`, 8)),
-      flags: register('flags', 3),
+      flags: register('flags.reg', 3),
       stack: [0, 1, 2, 3, 4, 5, 6, 7].map((s) => register(`stack.s${s}`, 12)),
     };
     this.pins = { ...this.net.inputs, ...this.net.outputs };
