@@ -3,7 +3,8 @@
 A digital logic simulator in the browser, and a small computer built in it from NAND
 gates: processor, assembler, programs and a course that teaches each step.
 
-- **Learn**: 29 levels, from NOT out of NAND to writing assembly for your own processor.
+- **Learn**: 30 levels, from NOT out of NAND to assembling by hand and writing programs for your
+  own processor.
 - **Computer**: run a calculator, a snake game and other programs on the gate circuit,
   step through them, and open the processor down to its gates.
 - **Workbench**: build any circuit, including your own memory.

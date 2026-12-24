@@ -56,7 +56,7 @@ a `RET` with nothing to return to goes to address 0.
 | `SHL rd` or `SHL rd, rs` | `ADD rd, rs, rs` |
 | `ROL rd` or `ROL rd, rs` | `ADC rd, rs, rs` (shift left through carry) |
 | `INC rd`, `DEC rd` | `ADDI rd, 1`, `ADDI rd, 255` |
-| `SUBI rd, n` | `ADDI rd, -n` (C then reports a carry, not "no borrow") |
+| `SUBI rd, n` | `ADDI rd, -n` (C means "no borrow" as after `CMPI`, except for n = 0, which gives 0) |
 | `CLR rd` | `LDI rd, 0` |
 | `NOP` | `JMP` to the next instruction |
 

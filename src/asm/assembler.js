@@ -27,6 +27,9 @@ function stripComment(line) {
 
 const TOKEN = /\s*(0x[0-9a-fA-F]+|0b[01]+|\d+|'(?:\\n|.)'|[A-Za-z_]\w*|[-+()])/y;
 
+// A limit that also keeps deeply nested brackets from exhausting the call stack.
+const MAX_TOKENS = 200;
+
 // Sums and differences of numbers, characters and names, plus lo() and hi().
 export function evaluate(text, symbols) {
   const tokens = [];
@@ -37,6 +40,7 @@ export function evaluate(text, symbols) {
     if (!m) fail(`cannot read "${text.trim()}"`);
     tokens.push(m[1]);
   }
+  if (tokens.length > MAX_TOKENS) fail('this expression is too long');
   let pos = 0;
   const term = () => {
     const t = tokens[pos++];
@@ -158,6 +162,7 @@ export function assemble(source) {
   const constants = [];
   const defined = new Set();
   const defineName = (name, value) => {
+    if (Object.hasOwn(PORTS, name)) fail(`"${name}" is the name of a device`);
     if (defined.has(name)) fail(`"${name}" is defined twice`);
     if (/^([rR][0-7]|lo|hi)$/.test(name)) fail(`"${name}" cannot be used as a name`);
     defined.add(name);
@@ -187,7 +192,7 @@ export function assemble(source) {
         constants.push({ line, name: constant[1] || constant[2], text: constant[3] });
         return;
       }
-      const m = /^([A-Za-z]+)\s*(.*)$/.exec(text);
+      const m = /^([A-Za-z]+)(?:\s+(.*))?$/.exec(text);
       if (!m) fail(`cannot read "${text}"`);
       // Split on commas, but keep a quoted comma together.
       const args = m[2] ? m[2].match(/(?:'(?:\\n|.)'|[^,'])+|'/g).map((a) => a.trim()) : [];

@@ -2,6 +2,19 @@
 
 Newest first. Each milestone ends with a local commit that passes its tests.
 
+## Milestone 5: documents, review and fixes (2026-12-25)
+
+- README, instruction set, how it works (with interview questions), verification, decisions.
+- Added a test of the processor built with NAND flip-flops, a longest-gate-chain measure and a
+  second game (bounce).
+- A separate AI agent reviewed commit 0d1d913 on its own copy. It found no critical defect,
+  eight important ones and several smaller ones. Each was fixed; `tests/review.test.js` and the
+  `review:` browser tests hold them down. The main ones: the datapath level accepted a wrong
+  address on loads; program levels could be passed by typing in the answers; watching a lesson
+  run overwrote "My program"; several parts on the workbench had pins nothing could reach.
+- Added a level on assembling by hand, so that the course teaches that stage too (30 levels).
+- The fixes themselves have not had a second independent review.
+
 ## Milestone 4: browser app (2026-12-25)
 
 - Course view with 29 levels, a circuit editor (mouse and touch), and an assembly editor.
@@ -30,4 +43,7 @@ Newest first. Each milestone ends with a local commit that passes its tests.
 
 ## Next
 
-Documentation, an independent review by a separate agent, fixes and improvements.
+- Put the repository on GitHub (`nguyenhoang041106/gates-to-cpu` was not reachable from the
+  build session). The workflow files have never run.
+- Try it on a real phone and in Firefox and Safari.
+- Ideas not started: a timing view of the longest path, interrupts, saving drawings to a file.

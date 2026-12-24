@@ -1,9 +1,13 @@
 // The guided course: a list of levels and, for each, the task and the tools.
 import { h, store } from './dom.js';
 import { Editor } from './editor.js';
+import { usableCircuit } from './circuit.js';
 import { LEVELS, library, check } from '../levels/levels.js';
 
-const done = () => store.get('done', {});
+const done = () => {
+  const saved = store.get('done', {});
+  return saved && typeof saved === 'object' ? saved : {};
+};
 
 export function learnView(host, { levelId, go }) {
   const level = LEVELS.find((l) => l.id === levelId) || LEVELS.find((l) => !done()[l.id]) || LEVELS[0];
@@ -51,6 +55,7 @@ export function learnView(host, { levelId, go }) {
           if (outcome.pass) {
             store.set('done', { ...done(), [level.id]: true });
             list.querySelector(`[data-level="${level.id}"] .tick`).textContent = '✓';
+            picker.querySelector(`option[value="${level.id}"]`).textContent = `✓ ${level.title}`;
             if (nextButton) nextButton.hidden = false;
           }
         },
@@ -64,21 +69,26 @@ export function learnView(host, { levelId, go }) {
 
   host.append(h('div', { class: 'learn' }, list, h('div', { class: 'level-column' }, picker, main)));
 
-  if (level.kind === 'program') {
+  if (level.kind === 'program' || level.kind === 'encode') {
     const code = h('textarea', { class: 'code', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'your program', rows: 16 });
-    code.value = store.get(`draft:${level.id}`, level.starter);
+    const saved = store.get(`draft:${level.id}`);
+    code.value = typeof saved === 'string' ? saved : level.starter;
     code.addEventListener('input', () => store.set(`draft:${level.id}`, code.value));
     const replace = (text) => { code.value = text; store.set(`draft:${level.id}`, text); result.textContent = ''; };
-    work.append(code, h('p', {},
-      h('button', { type: 'button', class: 'try', onclick: () => { store.set('program:mine', code.value); go('computer/mine'); }, text: 'Watch it run on the computer →' })));
+    work.append(code);
+    if (level.kind === 'program') {
+      work.append(h('p', {},
+        h('button', { type: 'button', class: 'try', onclick: () => go(`computer/lesson-${level.id}`), text: 'Watch it run on the computer →' })));
+    }
     attempt = () => code.value;
     showSolution = () => replace(level.solution);
     reset = () => replace(level.starter);
   } else {
     const start = level.start || { parts: [], wires: [] };
+    const saved = store.get(`draft:${level.id}`);
     const editor = new Editor(work, {
       lib: library, parts: level.parts, inputs: level.inputs, outputs: level.outputs,
-      circuit: store.get(`draft:${level.id}`, start),
+      circuit: usableCircuit(library, level.inputs, level.outputs, saved) ? saved : start,
       onChange: (circuit) => { store.set(`draft:${level.id}`, circuit); result.textContent = ''; },
     });
     const replace = (circuit) => { editor.load(circuit, { remember: true }); store.set(`draft:${level.id}`, editor.circuit()); result.textContent = ''; };

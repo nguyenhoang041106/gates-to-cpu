@@ -5,6 +5,7 @@ import { GateCpu, cpuNetlist } from '../cpu/gatecpu.js';
 import { Bus } from '../cpu/bus.js';
 import { disassemble } from '../cpu/isa.js';
 import { cpuView } from './cpuview.js';
+import { LEVELS } from '../levels/levels.js';
 
 export const PROGRAMS = {
   calculator: ['Calculator', 'Type a sum, then =. Numbers from -32768 to 32767. c clears.'],
@@ -27,19 +28,32 @@ const COLOURS = ['#0b0f18', '#3d8bff', '#46c46a', '#b6f36a', '#ff5d5d', '#c58cff
 const DISPLAY_SPEED = { calculator: 100000, snake: 20000, bounce: 20000, paint: 20000, hello: 20, fibonacci: 20000, primes: 20000, sort: 20000, mine: 20 };
 
 export function computerView(host, { programId, go }) {
-  const id = PROGRAMS[programId] ? programId : 'calculator';
+  // "lesson-<level>" runs the draft of a software level, on that level's first
+  // test values, so that it can be watched without touching "My program".
+  const lesson = LEVELS.find((l) => l.kind === 'program' && programId === `lesson-${l.id}`);
+  const id = lesson || PROGRAMS[programId] ? programId : 'calculator';
+  const sample = lesson?.cases[0];
+  const [, note] = lesson
+    ? [lesson.title, `Your program for the lesson "${lesson.title}".${sample.ram ? ' Memory starts with the first test values.' : ''}`]
+    : PROGRAMS[id];
+  const typed = id === 'mine' || Boolean(lesson?.cases.some((c) => c.keys !== undefined));
+  const watched = lesson
+    ? [...new Set(lesson.cases.flatMap((c) => [...Object.keys(c.ram || {}), ...Object.keys(c.expect.ram || {})]).map(Number))].sort((a, b) => a - b)
+    : id === 'mine' ? Array.from({ length: 16 }, (_, i) => i) : [];
   let machine = null;
   let words = [];
   let lineOfWord = [];
   let running = false;
-  let speed = DISPLAY_SPEED[id];
+  let speed = DISPLAY_SPEED[id] ?? 20;
+  let pointed = false;
   let owed = 0;
   let last = 0;
   let frame = 0;
   let measured = { at: 0, cycles: 0, rate: 0 };
 
   const picker = h('select', { 'aria-label': 'program', class: 'program-picker', onchange: (e) => go(`computer/${e.target.value}`) },
-    Object.entries(PROGRAMS).map(([key, [name]]) => h('option', { value: key, selected: key === id, text: name })));
+    Object.entries(PROGRAMS).map(([key, [name]]) => h('option', { value: key, selected: key === id, text: name })),
+    lesson ? h('option', { value: id, selected: true, text: `Lesson: ${lesson.title}` }) : null);
   const code = h('textarea', { class: 'code', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', rows: 22, 'aria-label': 'assembly program' });
   const errors = h('pre', { class: 'errors', 'aria-live': 'polite' });
   const listing = h('ol', { class: 'listing', 'aria-label': 'program listing with the next instruction marked' });
@@ -60,18 +74,34 @@ export function computerView(host, { programId, go }) {
     key('▲', 'w', 'up'), key('◀', 'a', 'left'), key('▼', 's', 'down'), key('▶', 'd', 'right'), key('r', 'r', 'extra'), key('x', 'x', 'extra'));
 
   const runButton = h('button', { type: 'button', class: 'primary run', onclick: () => (running ? pause() : run()) });
-  const speedSelect = h('select', { 'aria-label': 'clock speed', class: 'speed', onchange: (e) => { speed = Number(e.target.value); owed = 0; } },
+  const speedSelect = h('select', {
+    'aria-label': 'clock speed', class: 'speed',
+    onpointerdown: () => { pointed = true; },
+    // Chosen with a mouse or finger: give the arrow keys back to the program.
+    onchange: (e) => { speed = Number(e.target.value); owed = 0; if (pointed) e.target.blur(); pointed = false; },
+  },
     SPEEDS.map(([value, label]) => h('option', { value: String(value), selected: value === speed, text: label })));
   const status = h('p', { class: 'status' });
   const now = h('p', { class: 'instruction' });
   const registers = h('div', { class: 'registers' });
   const cpuHost = h('div', { class: 'cpu-host' });
+  const memoryView = h('div', { class: 'registers memory', 'aria-label': 'data memory' });
+  const sendText = (field) => { for (const c of field.value) press(c.charCodeAt(0)); field.value = ''; };
+  const typing = h('input', {
+    type: 'text', class: 'typing', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+    placeholder: 'type keys for the program here', 'aria-label': 'keys for the program',
+    oninput: (e) => sendText(e.target),
+    onkeydown: (e) => { if (e.key === 'Enter') press(10); },
+  });
   const net = cpuNetlist();
 
-  host.append(h('div', { class: 'computer' },
+  // A clicked button keeps the focus, and Enter would press it again.
+  const release = (e) => { if (e.detail) e.target.closest('button')?.blur(); };
+  host.append(h('div', { class: 'computer', onclick: release },
     h('section', { class: 'panel program' },
       h('h2', { text: 'Program' }), picker,
-      h('p', { class: 'note', text: PROGRAMS[id][1] }),
+      h('p', { class: 'note', text: note }),
+      lesson ? h('p', {}, h('a', { href: `#learn/${lesson.id}`, text: '← Back to the lesson' })) : null,
       h('p', {}, h('button', { type: 'button', class: 'primary assemble', onclick: () => { if (load()) run(); }, text: 'Assemble and run' })),
       errors, code),
     h('section', { class: 'panel device' },
@@ -82,10 +112,12 @@ export function computerView(host, { programId, go }) {
         h('button', { type: 'button', class: 'restart', onclick: () => { load(); }, text: 'Reset' }),
         speedSelect),
       h('div', { class: 'monitor' }, screen, h('div', {}, number, terminal)),
-      KEYS_FOR[id].includes('pad') ? keypad : null,
-      KEYS_FOR[id].includes('arrows') ? arrows : null),
+      KEYS_FOR[id]?.includes('pad') ? keypad : null,
+      KEYS_FOR[id]?.includes('arrows') ? arrows : null,
+      typed ? typing : null),
     h('section', { class: 'panel inside' },
       h('h2', { text: 'Registers' }), status, now, registers,
+      watched.length ? [h('h3', { text: 'Data memory' }), memoryView] : null,
       h('h3', { text: 'Listing' }), listing),
     h('section', { class: 'panel wide' },
       h('h2', { text: 'Inside the processor' }),
@@ -113,6 +145,7 @@ export function computerView(host, { programId, go }) {
       h('code', { class: 'addr', text: hex(i, 12).slice(2) }), h('code', { class: 'word', text: hex(word, 16).slice(2) }),
       h('code', { class: 'asm', text: source[lineOfWord[i] - 1].replace(/;.*$/, '').trim() || disassemble(word) }))));
     machine = new GateCpu(words, new Bus({ seed: (Date.now() % 65535) + 1 }));
+    for (const [addr, value] of Object.entries(sample?.ram || {})) machine.bus.ram[addr] = value;
     machine.preview();
     measured = { at: performance.now(), cycles: 0, rate: 0 };
     draw();
@@ -179,6 +212,7 @@ export function computerView(host, { programId, go }) {
       ...state.regs.map((v, r) => h('span', {}, h('b', { text: `r${r}` }), ` ${v}`, h('small', { text: ` ${hex(v, 8)}` }))),
       h('span', {}, h('b', { text: 'pc' }), ` ${state.pc}`),
       h('span', {}, h('b', { text: 'flags' }), ` Z${state.flags.z} C${state.flags.c} N${state.flags.n}`));
+    memoryView.replaceChildren(...watched.map((addr) => h('span', {}, h('b', { text: `[${addr}]` }), ` ${bus.ram[addr]} `)));
     listing.querySelector('.current')?.classList.remove('current');
     const row = listing.children[state.pc];
     if (row) {
@@ -205,9 +239,14 @@ export function computerView(host, { programId, go }) {
     frame = requestAnimationFrame(tick);
   };
   let gone = false;
-  if (id === 'mine') {
-    begin(store.get('program:mine', '; your program\n    LDI r1, 42\n    ST r1, [NUM_LO]\n    HLT\n'));
-    code.addEventListener('input', () => store.set('program:mine', code.value));
+  const editable = lesson
+    ? [`draft:${lesson.id}`, lesson.starter]
+    : id === 'mine' ? ['program:mine', '; your program\n    LDI r1, 42\n    ST r1, [NUM_LO]\n    HLT\n'] : null;
+  if (editable) {
+    const [slot, first] = editable;
+    const saved = store.get(slot);
+    begin(typeof saved === 'string' ? saved : first);
+    code.addEventListener('input', () => store.set(slot, code.value));
   } else {
     fetch(new URL(`../programs/${id}.asm`, import.meta.url))
       .then((r) => { if (!r.ok) throw new Error(r.statusText); return r.text(); })

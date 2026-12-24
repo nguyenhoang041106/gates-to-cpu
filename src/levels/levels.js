@@ -5,13 +5,14 @@ import { standardLibrary } from '../sim/library.js';
 import { flatten } from '../sim/flatten.js';
 import { EventSim } from '../sim/event.js';
 import { assemble, AsmError } from '../asm/assembler.js';
-import { disassemble } from '../cpu/isa.js';
+import { disassemble, OP } from '../cpu/isa.js';
 import { GateCpu } from '../cpu/gatecpu.js';
 import { Emulator } from '../cpu/emulator.js';
 import { Bus } from '../cpu/bus.js';
 
 export const library = standardLibrary();
 
+const roll = (n) => Math.floor(Math.random() * n);
 const range = (n) => Array.from({ length: n }, (_, i) => i);
 const rng = (seed) => (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
 
@@ -377,65 +378,97 @@ levels.push({
 
 // ---------------------------------------------------------------- software levels
 
+// `random` makes further test values at check time, so that a program cannot pass
+// by having the expected answers typed into it.
 function software(id, title, o) {
-  levels.push({ id, chapter: 'Software', title, kind: 'program', brief: o.brief, hint: o.hint, starter: o.starter, solution: o.solution, cases: o.cases });
+  levels.push({ id, chapter: 'Software', title, kind: 'program', ...o });
 }
 
+// One program to turn into machine words by hand, the job of the assembler.
+const TO_ENCODE = [
+  ['start: LDI r1, 5'], ['LDI r2, 255'], ['ADD r3, r1, r2'], ['ST r3, [4]'],
+  ['again: DEC r5'], ['JNZ again'], ['CALL sub'], ['sub: RET'],
+].map(([line]) => line);
+const encodeWords = assemble(TO_ENCODE.join('\n')).words;
+const encodeSheet = (word) => `${TO_ENCODE.map((line, i) => `${line.padEnd(18)} = ${word(i)}`).join('\n')}\n`;
+
+levels.push({
+  id: 'asm-encode', chapter: 'Software', title: 'Be the assembler', kind: 'encode',
+  brief: 'The processor only reads 16-bit numbers. An assembler turns each line of a program into one of them. Do its job for these eight lines: write each word after its "= 0x", in hexadecimal.\n\nBits 15 to 12 are the opcode. The first register goes in bits 11 to 9, the second in bits 8 to 6, the third in bits 5 to 3. A number or an address fills the low bits, and any bit left over is 0.\n\n- ADD 0 (bits 2 to 0 are 0 for ADD)\n- LDI 1, ADDI 2, both with an 8-bit number\n- ST 5: ST r3, [4] has r0 as its address register and 4 in bits 5 to 0\n- JNZ 8, CALL 12, both with a 12-bit address\n- RET 13, all other bits 0\n\nThere is no DEC in the processor: DEC r5 is written as ADDI r5, 255. A label stands for the address of its line, and the first line is address 0.',
+  hint: 'LDI r1, 5 is opcode 0001, register 001, a zero, then 00000101: 0x1205.',
+  starter: encodeSheet(() => '0x'),
+  solution: encodeSheet((i) => `0x${encodeWords[i].toString(16).padStart(4, '0').toUpperCase()}`),
+  source: TO_ENCODE,
+});
+
+const addCase = (a, b) => ({ ram: { 0: a, 1: b }, expect: { ram: { 2: (a + b) & 255 } } });
 software('asm-add', 'Your first program', {
   brief: 'The processor is built. Now tell it what to do.\n\nAdd the numbers at memory addresses 0 and 1, store the result at address 2, and stop with HLT.\n\nLD r1, [0] loads, ST r1, [2] stores, ADD r3, r1, r2 adds.',
   hint: 'Four instructions and HLT: load, load, add, store.',
   starter: '; add RAM[0] and RAM[1], store the result in RAM[2]\n\nHLT\n',
   solution: 'LD r1, [0]\nLD r2, [1]\nADD r3, r1, r2\nST r3, [2]\nHLT\n',
-  cases: [[3, 4], [100, 55], [200, 100], [0, 9]].map(([a, b]) => ({ ram: { 0: a, 1: b }, expect: { ram: { 2: (a + b) & 255 } } })),
+  cases: [[3, 4], [100, 55], [200, 100], [0, 9]].map(([a, b]) => addCase(a, b)),
+  random: () => addCase(roll(256), roll(256)),
 });
 
+const productCase = (a, b) => ({ ram: { 0: a, 1: b }, expect: { ram: { 2: a * b } } });
 software('asm-loop', 'Multiply with a loop', {
   brief: 'There is no multiply instruction. Store RAM[0] times RAM[1] in RAM[2] by adding in a loop. Either number may be 0, and the answer is below 256.\n\nDEC r2 subtracts one and sets the zero flag; JNZ jumps while the result was not zero.',
   hint: 'Start the total at 0. Check for a zero count before the first addition.',
   starter: '; RAM[2] = RAM[0] * RAM[1]\nLD r1, [0]\nLD r2, [1]\nCLR r3\n\nloop:\n\nHLT\n',
   solution: 'LD r1, [0]\nLD r2, [1]\nCLR r3\nloop: CMPI r2, 0\nJEQ done\nADD r3, r3, r1\nDEC r2\nJMP loop\ndone: ST r3, [2]\nHLT\n',
-  cases: [[3, 4], [0, 7], [7, 0], [1, 255], [15, 17], [50, 5]].map(([a, b]) => ({ ram: { 0: a, 1: b }, expect: { ram: { 2: a * b } } })),
+  cases: [[3, 4], [0, 7], [7, 0], [1, 255], [15, 17], [50, 5]].map(([a, b]) => productCase(a, b)),
+  random: () => { const a = roll(256); return productCase(a, roll(Math.floor(255 / Math.max(a, 1)) + 1)); },
 });
 
+const wideCase = (a, b) => ({
+  ram: { 0: a & 255, 1: a >> 8, 2: b & 255, 3: b >> 8 },
+  expect: { ram: { 4: (a + b) & 255, 5: ((a + b) >> 8) & 255 } },
+});
 software('asm-16bit', 'Numbers bigger than 255', {
   brief: 'Two 16-bit numbers are stored low byte first: one at addresses 0 and 1, one at 2 and 3. Store their sum at 4 and 5.\n\nADC adds with the carry left over from the previous ADD.',
   hint: 'ADD the low bytes first, then ADC the high bytes. Do nothing in between that changes the carry.',
   starter: '; RAM[5:4] = RAM[1:0] + RAM[3:2]\n\nHLT\n',
   solution: 'LD r1, [0]\nLD r2, [1]\nLD r3, [2]\nLD r4, [3]\nADD r5, r1, r3\nADC r6, r2, r4\nST r5, [4]\nST r6, [5]\nHLT\n',
-  cases: [[0x00ff, 0x0001], [0x1234, 0x0fff], [40000, 20000], [1, 2]].map(([a, b]) => ({
-    ram: { 0: a & 255, 1: a >> 8, 2: b & 255, 3: b >> 8 },
-    expect: { ram: { 4: (a + b) & 255, 5: ((a + b) >> 8) & 255 } },
-  })),
+  cases: [[0x00ff, 0x0001], [0x1234, 0x0fff], [40000, 20000], [1, 2]].map(([a, b]) => wideCase(a, b)),
+  random: () => wideCase(roll(65536), roll(65536)),
 });
 
+const listCase = (list) => ({
+  ram: Object.fromEntries(list.map((v, i) => [64 + i, v])),
+  expect: { ram: { 0: list.reduce((a, b) => a + b) } },
+});
 software('asm-array', 'A list in memory', {
   brief: 'Eight numbers are stored at addresses 64 to 71. Store their sum (below 256) at address 0.\n\nA register can hold an address: LD r2, [r1] loads from wherever r1 points.',
   hint: 'Keep a pointer in one register, a total in another, and add 1 to the pointer until it reaches 72.',
   starter: '; RAM[0] = RAM[64] + ... + RAM[71]\n\nHLT\n',
   solution: 'LDI r1, 64\nCLR r3\nloop: LD r2, [r1]\nADD r3, r3, r2\nINC r1\nCMPI r1, 72\nJNE loop\nST r3, [0]\nHLT\n',
-  cases: [[1, 2, 3, 4, 5, 6, 7, 8], [30, 30, 30, 30, 30, 30, 30, 30], [0, 0, 0, 0, 0, 0, 0, 9]].map((list) => ({
-    ram: Object.fromEntries(list.map((v, i) => [64 + i, v])),
-    expect: { ram: { 0: list.reduce((a, b) => a + b) } },
-  })),
+  cases: [[1, 2, 3, 4, 5, 6, 7, 8], [30, 30, 30, 30, 30, 30, 30, 30], [0, 0, 0, 0, 0, 0, 0, 9]].map(listCase),
+  random: () => listCase(Array.from({ length: 8 }, () => roll(32))),
 });
 
+const tenCase = (list) => ({
+  ram: Object.fromEntries(list.map((v, i) => [i, v])),
+  expect: { ram: Object.fromEntries(list.map((v, i) => [i, v * 10])) },
+});
 software('asm-call', 'Subroutines', {
   brief: 'Write a subroutine that multiplies r1 by 10, then use it on each of the values at addresses 0, 1 and 2, storing each result back where it came from. Results are below 256.\n\nCALL jumps and remembers where it came from; RET goes back.',
   hint: 'x * 10 = x * 8 + x * 2, and SHL doubles. Put the subroutine after HLT.',
   starter: '; multiply RAM[0], RAM[1] and RAM[2] by 10\n\nHLT\n\ntimes10:\n\nRET\n',
   solution: 'LD r1, [0]\nCALL times10\nST r1, [0]\nLD r1, [1]\nCALL times10\nST r1, [1]\nLD r1, [2]\nCALL times10\nST r1, [2]\nHLT\ntimes10: SHL r2, r1\nSHL r3, r2\nSHL r3\nADD r1, r2, r3\nRET\n',
-  cases: [[1, 2, 3], [25, 0, 10], [7, 13, 24]].map((list) => ({
-    ram: Object.fromEntries(list.map((v, i) => [i, v])),
-    expect: { ram: Object.fromEntries(list.map((v, i) => [i, v * 10])) },
-  })),
+  cases: [[1, 2, 3], [25, 0, 10], [7, 13, 24]].map(tenCase),
+  random: () => tenCase([roll(26), roll(26), roll(26)]),
+  calls: 3,
 });
 
+const echoCase = (keys) => ({ keys, expect: { text: keys.slice(0, -1).toUpperCase() } });
 software('asm-keys', 'Talk to the keyboard', {
   brief: 'Devices look like memory. Reading KEY gives the next key pressed, or 0 if there is none. Writing CHAR prints a character.\n\nPrint every key in capital letters (the keys are all small letters) until the key is a full stop, then halt.',
   hint: 'Wait while KEY gives 0. A capital letter is 32 less than the small one.',
   starter: '; echo keys in capitals until "."\nwait:\n    LD r1, [KEY]\n\n    HLT\n',
   solution: 'wait: LD r1, [KEY]\nCMPI r1, 0\nJEQ wait\nCMPI r1, \'.\'\nJEQ done\nSUBI r1, 32\nST r1, [CHAR]\nJMP wait\ndone: HLT\n',
-  cases: ['hello.', 'gates.', '.'].map((keys) => ({ keys, expect: { text: keys.slice(0, -1).toUpperCase() } })),
+  cases: ['hello.', 'gates.', '.'].map(echoCase),
+  random: () => echoCase(`${Array.from({ length: 1 + roll(8) }, () => String.fromCharCode(97 + roll(26))).join('')}.`),
 });
 
 software('asm-screen', 'Draw on the screen', {
@@ -605,11 +638,17 @@ function checkDatapath(sim) {
     const at = `Instruction ${i + 1} (${disassemble(word)})`;
     const flags = model.z + 2 * model.c + 4 * model.n;
     if (sim.get('flags') !== flags) return fail(`${at}: flags should be ${flags}, got ${sim.get('flags')}.`);
+    const regsBefore = [...model.regs];
     model.step();
     const rd = (word >>> 9) & 7;
     const op = word >>> 12;
     if ([0, 1, 2, 4, 14].includes(op) && rd && sim.get('value') !== model.regs[rd]) {
       return fail(`${at}: value should be ${model.regs[rd]}, got ${sim.get('value')}.`);
+    }
+    // A load reads from the address the ALU works out.
+    const address = (regsBefore[(word >>> 6) & 7] + (((word & 0x3f) ^ 0x20) - 0x20)) & 255;
+    if (op === 4 && sim.get('addr') !== address) {
+      return fail(`${at}: should read from address ${address}, but addr is ${sim.get('addr')}.`);
     }
     if (op === 5 && (sim.get('addr') !== stored[0] || sim.get('wdata') !== stored[1])) {
       return fail(`${at}: should store ${stored[1]} at address ${stored[0]}; wdata is ${sim.get('wdata')} and addr is ${sim.get('addr')}.`);
@@ -629,12 +668,17 @@ export function checkProgram(level, source) {
     if (e instanceof AsmError) return fail(e.message);
     throw e;
   }
-  for (const test of level.cases) {
+  const tests = [...level.cases, ...(level.random ? Array.from({ length: 3 }, level.random) : [])];
+  for (const test of tests) {
     const bus = new Bus();
     for (const [addr, value] of Object.entries(test.ram || {})) bus.ram[addr] = value;
     for (const key of test.keys || '') bus.pressKey(key.charCodeAt(0));
     const machine = new GateCpu(words, bus);
-    for (let i = 0; i < MAX_CYCLES && !machine.halted; i++) machine.step();
+    let calls = 0;
+    for (let i = 0; i < MAX_CYCLES && !machine.halted; i++) {
+      if ((words[machine.state().pc] >>> 12) === OP.CALL) calls++;
+      machine.step();
+    }
     const given = test.ram ? `With ${Object.entries(test.ram).map(([a, v]) => `RAM[${a}]=${v}`).join(' ')}` : test.keys ? `With the keys "${test.keys}"` : 'After running';
     if (!machine.halted) return fail(`${given}: the program did not reach HLT within ${MAX_CYCLES} cycles.`);
     const { ram, text, screen } = test.expect;
@@ -645,10 +689,33 @@ export function checkProgram(level, source) {
     for (const [at, want] of Object.entries(screen || {})) {
       if (bus.screen[at] !== want) return fail(`Pixel row ${at >> 4}, column ${at & 15} should be colour ${want}, got ${bus.screen[at]}.`);
     }
+    if (calls < (level.calls || 0)) return fail(`The answers are right, but use CALL for each of the ${level.calls} values: it ran ${calls} time${calls === 1 ? '' : 's'}.`);
   }
-  return pass(`Passed ${level.cases.length} test${level.cases.length === 1 ? '' : 's'} on the gate-level processor.`);
+  return pass(`Passed ${tests.length} test${tests.length === 1 ? '' : 's'} on the gate-level processor.`);
+}
+
+// Which part of a hand-made word differs from the right one.
+function wrongPart(got, want) {
+  if ((got >>> 12) !== (want >>> 12)) return 'The opcode (bits 15 to 12) is wrong.';
+  if (((got ^ want) & 0x0e00) && ![OP.JNZ, OP.CALL].includes(want >>> 12)) return 'Look at bits 11 to 9.';
+  return 'The opcode is right; look at the lower bits.';
+}
+
+export function checkEncoding(level, attempt) {
+  const answers = attempt.split('\n').filter((line) => line.includes('=') && !line.trim().startsWith(';'))
+    .map((line) => line.slice(line.lastIndexOf('=') + 1).trim());
+  for (const [i, line] of level.source.entries()) {
+    const text = answers[i] || '';
+    const at = `Line ${i + 1} (${line})`;
+    const m = /^(?:0x)?([0-9a-f]{1,4})$/i.exec(text);
+    if (!m) return fail(`${at}: write the word as up to four hexadecimal digits after "= 0x".`);
+    const got = parseInt(m[1], 16);
+    if (got !== encodeWords[i]) return fail(`${at}: 0x${m[1]} is not right. ${wrongPart(got, encodeWords[i])}`);
+  }
+  return pass('All eight words match what the assembler produces.');
 }
 
 export function check(level, attempt) {
-  return level.kind === 'program' ? checkProgram(level, attempt) : checkCircuit(level, attempt);
+  if (level.kind === 'program') return checkProgram(level, attempt);
+  return level.kind === 'encode' ? checkEncoding(level, attempt) : checkCircuit(level, attempt);
 }

@@ -126,7 +126,8 @@ not proof.
 
 **What limits the clock speed of a single-cycle processor?** The longest path: here,
 register read, then the ripple-carry adder, then the multiplexers (66 gates in all). A
-load is worse, because memory sits in the middle of it. A carry-lookahead adder or a
+load is worse, because data memory sits in the middle of it: register read, the ALU for
+the address, the memory itself, then the multiplexers and the register write. A carry-lookahead adder or a
 pipeline would shorten the path.
 
 **How does your processor reset?** It does not. The simulator starts every flip-flop at

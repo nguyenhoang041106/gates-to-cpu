@@ -17,7 +17,7 @@ test('every shipped solution passes its own check', () => {
 
 test('the empty circuit or starter program fails every level', () => {
   for (const level of LEVELS) {
-    const attempt = level.kind === 'program' ? level.starter : level.start || { parts: [], wires: [] };
+    const attempt = level.source || level.kind === 'program' ? level.starter : level.start || { parts: [], wires: [] };
     assert.equal(check(level, attempt).pass, false, level.id);
   }
 });

@@ -4,6 +4,9 @@ import { h, hex } from './dom.js';
 import { Schematic } from './schematic.js';
 import { flatten, parseEnd } from '../sim/flatten.js';
 import { EventSim } from '../sim/event.js';
+import { usableCircuit } from './circuit.js';
+
+const NEVER_SETTLES = 'This circuit never settles: it is chasing its own tail.';
 
 export class Editor {
   constructor(host, { lib, parts, inputs, outputs, circuit, onChange }) {
@@ -37,7 +40,7 @@ export class Editor {
       onToggle: (name) => this.#flip(name),
       onMessage: (text) => { this.message.textContent = text; },
     });
-    this.load(circuit || { parts: [], wires: [] });
+    this.load(usableCircuit(lib, inputs, outputs, circuit) ? circuit : { parts: [], wires: [] });
   }
 
   load(circuit, { remember = false } = {}) {
@@ -45,7 +48,8 @@ export class Editor {
     this.schematic.load({ inputs: this.inputs, outputs: this.outputs, ...circuit }, { keepHistory: remember });
     this.#buildSwitches();
     this.#simulate();
-    requestAnimationFrame(() => this.schematic.fit());
+    // A drawing too big to read starts at its top left corner; Fit shows all of it.
+    requestAnimationFrame(() => this.schematic.fit({ minScale: window.innerWidth < 600 ? 0.7 : 0.55 }));
   }
 
   circuit() { return this.schematic.circuit(); }
@@ -79,6 +83,7 @@ export class Editor {
 
   #apply(name, value) {
     this.values[name] = value;
+    if (this.message.textContent === NEVER_SETTLES) this.message.textContent = '';
     if (this.sim) { this.sim.set(name, value); this.#settle(); }
     this.#show();
   }
@@ -98,7 +103,7 @@ export class Editor {
   }
 
   #settle() {
-    if (!this.sim.eval().stable) this.message.textContent = 'This circuit never settles: it is chasing its own tail.';
+    if (!this.sim.eval().stable) this.message.textContent = NEVER_SETTLES;
   }
 
   #read(end) {

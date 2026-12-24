@@ -15,6 +15,7 @@
 | Snake | a JavaScript model of the game | 30 games on the emulator, 120 moves on the gates |
 | Bounce | a JavaScript model of its rules | a 600-move rally, 25 games with random keys, a miss on the gates |
 | Course checks | specifications written apart from the solutions | every solution passes; an empty drawing fails |
+| Hand assembly level | eight words worked out from the encoding table | `tests/review.test.js` |
 | Interface | Chrome at 1366 px and 375 px | `tests/e2e/run.mjs` |
 
 ## Checking the checks
@@ -25,6 +26,12 @@
 - Every wire of the processor and datapath level solutions was removed one at a time.
   The first run found several removals that still passed; the checks were strengthened
   until all 61 and 36 removals were caught.
+
+## Independent review
+
+A second AI agent, given the requirements but not the history of the build, reviewed commit
+0d1d913. Its findings are summarised in `PROGRESS.md`, and each fix has a test. It is a model
+checking a model, not a person checking the work, and the fixes were not reviewed again.
 
 ## Running them
 

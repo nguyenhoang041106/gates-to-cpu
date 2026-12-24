@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 import { serve } from '../../tools/serve.mjs';
 import { LEVELS } from '../../src/levels/levels.js';
 
-const PORT = 8137;
+const PORT = Number(process.env.PORT) || 8137;
 const BASE = `http://127.0.0.1:${PORT}/`;
 const SHOTS = process.env.SHOTS;
 const SIZES = {
@@ -175,7 +175,7 @@ for (const size of ['desktop', 'phone']) {
       assert.equal(await page.locator('.result.pass').count(), 1, `${level.id}: ${message}`);
       const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(extra <= 0, `${level.id}: ${extra}px too wide`);
-      if (['flip-flop', 'datapath', 'asm-screen', 'mini-alu'].includes(level.id)) {
+      if (['flip-flop', 'datapath', 'asm-screen', 'mini-alu', 'asm-encode'].includes(level.id)) {
         await page.waitForTimeout(100);
         await shot(page, `${size}-level-${level.id}`, { fullPage: true });
       }
@@ -262,6 +262,100 @@ for (const size of ['desktop', 'phone']) {
       await open(page, hash);
       await shot(page, `${size}-${hash}`, { fullPage: true });
     }
+  });
+}
+
+for (const size of ['desktop', 'phone']) {
+  await session(size, 'review: clicking a key or button leaves the keyboard free', async (page) => {
+    await open(page, 'computer/calculator');
+    await page.click('.assemble');
+    await page.click('[data-key="7"]');
+    await page.keyboard.type('+3');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.terminal').textContent.includes('='), null, { timeout: 10000 });
+    assert.match(await text(page, '.terminal'), /^7\+3=10/);
+    await open(page, 'computer/snake');
+    await page.locator('.speed').click();
+    await page.locator('.speed').selectOption('1000');
+    assert.notEqual(await page.evaluate(() => document.activeElement.className), 'speed');
+  });
+
+  await session(size, 'review: watching a lesson run shows its memory and keeps your program', async (page) => {
+    await open(page, 'computer/mine');
+    await page.fill('textarea.code', '; keep me\nHLT\n');
+    await open(page, 'learn/asm-add');
+    await page.click('.solution');
+    await page.click('.try');
+    await page.waitForFunction(() => document.querySelector('.status')?.textContent.startsWith('Halted'), null, { timeout: 10000 });
+    assert.match(await text(page, '.memory'), /\[0\] 3.*\[1\] 4.*\[2\] 7/s);
+    await shot(page, `${size}-lesson-memory`);
+    await open(page, 'computer/mine');
+    assert.match(await page.inputValue('textarea.code'), /keep me/);
+    await open(page, 'learn/asm-keys');
+    await page.click('.solution');
+    await page.click('.try');
+    await page.selectOption('.speed', '20000');
+    await page.fill('.typing', 'hi.');
+    await page.waitForFunction(() => document.querySelector('.terminal').textContent === 'HI', null, { timeout: 10000 });
+  });
+
+  await session(size, 'review: workbench clears for good, and messages do not linger', async (page) => {
+    await open(page, 'workbench');
+    await page.click('[data-part="NOT"]');
+    const id = await page.locator('.stage .part').getAttribute('data-node');
+    await drag(page, await pin(page, `${id}.out`), await pin(page, `${id}.a`));
+    await drag(page, await pin(page, 'a'), await pin(page, 'b'));
+    await page.click('text=Clear the board');
+    await page.reload();
+    await page.waitForSelector('.stage');
+    assert.equal(await page.locator('.stage .part').count(), 0);
+  });
+
+  await session(size, 'review: an oscillator warns, and the warning goes when it is broken', async (page) => {
+    await open(page, 'workbench');
+    await page.click('[data-part="NAND"]');
+    const id = await page.locator('.stage .part').getAttribute('data-node');
+    await scrollToStage(page);
+    await drag(page, await pin(page, 'a'), await pin(page, `${id}.a`));
+    await drag(page, await pin(page, `${id}.out`), await pin(page, `${id}.b`));
+    await page.click('button[data-input="a"]');
+    assert.match(await text(page, '.editor-message'), /never settles/);
+    await page.click('button[data-input="a"]');
+    assert.equal(await text(page, '.editor-message'), '');
+  });
+
+  await session(size, 'review: damaged saved data does not break a page', async (page) => {
+    await open(page, 'learn/not');
+    await page.evaluate(() => {
+      localStorage.setItem('g2c:done', 'null');
+      localStorage.setItem('g2c:draft:not', JSON.stringify({ parts: [{ id: 'x1', chip: 'GONE' }], wires: [] }));
+      localStorage.setItem('g2c:workbench', JSON.stringify({ parts: 5 }));
+      localStorage.setItem('g2c:draft:asm-add', '{"a":1}');
+    });
+    for (const hash of ['learn/not', 'workbench', 'learn/asm-add']) {
+      await page.goto(`${BASE}#${hash}`);
+      await page.reload();
+      await page.waitForSelector('.work > *', { timeout: 5000 });
+    }
+  });
+
+  await session(size, 'review: the processor levels stay readable and ticks appear', async (page) => {
+    await open(page, 'learn/cpu');
+    await page.click('.solution');
+    await page.waitForTimeout(200);
+    const width = (await page.locator('.stage [data-node="control"] > rect').boundingBox()).width;
+    assert.ok(width >= 60, `CONTROL is drawn only ${Math.round(width)}px wide`);
+    await page.click('.check');
+    assert.match(await page.locator('.level-picker option:checked').textContent(), /✓/);
+    await shot(page, `${size}-cpu-level`, { fullPage: true });
+    // Adding a part brings it into view without shrinking the whole drawing again.
+    await page.locator('.palette .chip-btn').first().click();
+    const after = (await page.locator('.stage [data-node="control"] > rect').boundingBox()).width;
+    assert.ok(after >= 60, `after adding a part CONTROL is ${Math.round(after)}px wide`);
+    const stage = await page.locator('.stage svg').boundingBox();
+    const added = await page.locator('.stage .part.selected > rect').boundingBox();
+    assert.ok(added.x >= stage.x && added.y >= stage.y && added.x + added.width <= stage.x + stage.width + 1
+      && added.y + added.height <= stage.y + stage.height + 1, 'the new part is out of sight');
   });
 }
 

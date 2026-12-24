@@ -6,7 +6,7 @@ import { flatten } from '../src/sim/flatten.js';
 import { Compiled } from '../src/sim/compiled.js';
 
 test('solutions only use whole pins, which is all the editor can draw', () => {
-  for (const level of LEVELS.filter((l) => l.kind !== 'program')) {
+  for (const level of LEVELS.filter((l) => !['program', 'encode'].includes(l.kind))) {
     for (const wire of level.solution.wires) assert.ok(!wire.join(' ').includes('['), `${level.id}: ${wire}`);
   }
 });
