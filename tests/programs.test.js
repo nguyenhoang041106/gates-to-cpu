@@ -223,6 +223,10 @@ test('snake: many full games on the emulator, to the crash', () => {
 
 test('snake: r starts a new game after a crash', () => {
   const cpu = new GateCpu(program('snake'), new Bus({ seed: 2 }));
+  runUntil(cpu, () => cpu.bus.frames === 1);
+  for (let i = 0; i < 100000; i++) cpu.step();
+  assert.equal(cpu.bus.frames, 1, 'the snake waits for the first key');
+  cpu.bus.pressKey('d'.charCodeAt(0));
   runUntil(cpu, () => cpu.bus.text.includes('OUCH'), 400000); // runs into the right wall
   const frames = cpu.bus.frames;
   runUntil(cpu, () => cpu.bus.frames > frames); // the frame that belongs to the crash

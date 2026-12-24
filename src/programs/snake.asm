@@ -1,4 +1,5 @@
-; Snake on a 16 x 16 screen. Steer with w a s d. After a crash, press r.
+; Snake on a 16 x 16 screen. Press w, s or d to start, then steer with w a s d.
+; After a crash, press r.
 ;
 ; A position is one byte: row in the high four bits, column in the low four.
 ; The body is a ring of positions in RAM, from the tail to the head.
@@ -15,7 +16,7 @@ RING = 64           ; 128 bytes of RAM, from 64 to 191
 BODY = 2            ; colours
 FACE = 3
 FOOD = 4
-STEP = 3            ; timer ticks between moves
+STEP = 4            ; timer ticks between moves
 
 start:
     LDI r1, 3
@@ -49,6 +50,18 @@ start:
     ST r2, [SCREEN]
     CALL food
     ST r0, [FRAME]
+
+ready:                      ; nothing moves until the first key
+    LD r1, [KEY]
+    CMPI r1, 0
+    JEQ ready
+    CMPI r1, 'w'
+    JEQ turn
+    CMPI r1, 's'
+    JNE begin               ; any other key starts the snake going right
+turn:
+    ST r1, [NEXT]
+begin:
     LD r1, [TIMER]
     ST r1, [LAST]
 

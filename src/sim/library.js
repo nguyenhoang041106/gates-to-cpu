@@ -179,18 +179,26 @@ export function standardLibrary() {
     }
   });
 
+  // The same gate on each of eight bits.
+  for (const gate of ['AND', 'OR', 'XOR']) {
+    chip(`${gate}8`, { a: 8, b: 8 }, { out: 8 }, (c) => {
+      c.out('out', range(8).map((i) => c.gate(gate, { a: c.bit(c.in('a'), i), b: c.bit(c.in('b'), i) })));
+    });
+  }
+
   // ---- arithmetic and logic unit ----
   // op: 0 ADD, 1 ADC, 2 SUB, 3 SBC, 4 AND, 5 OR, 6 XOR, 7 SHR
   chip('ALU', { a: 8, b: 8, op: 3, cin: 1 }, { out: 8, carry: 1, zero: 1, neg: 1 }, (c) => {
     const useCarry = c.bit(c.in('op'), 0);
     const subtract = c.bit(c.in('op'), 1);
     const logic = c.bit(c.in('op'), 2);
-    const b = range(8).map((i) => c.gate('XOR', { a: c.bit(c.in('b'), i), b: subtract }));
+    // Subtracting is adding with every bit of b turned over.
+    const b = c.gate('XOR8', { a: c.in('b'), b: range(8).map(() => subtract) }, 'invert');
     const carryIn = c.gate('MUX', { a: subtract, b: c.in('cin'), sel: useCarry });
     const adder = c.part('ADD8', { a: c.in('a'), b, cin: carryIn }, 'adder');
-    const ands = range(8).map((i) => c.gate('AND', { a: c.bit(c.in('a'), i), b: c.bit(c.in('b'), i) }));
-    const ors = range(8).map((i) => c.gate('OR', { a: c.bit(c.in('a'), i), b: c.bit(c.in('b'), i) }));
-    const xors = range(8).map((i) => c.gate('XOR', { a: c.bit(c.in('a'), i), b: c.bit(c.in('b'), i) }));
+    const ands = c.gate('AND8', { a: c.in('a'), b: c.in('b') });
+    const ors = c.gate('OR8', { a: c.in('a'), b: c.in('b') });
+    const xors = c.gate('XOR8', { a: c.in('a'), b: c.in('b') });
     const zero = c.low();
     const shifted = [c.bits(c.in('a'), 7, 1), zero];
     const logicOut = c.gate('MUX4W8', { d0: ands, d1: ors, d2: xors, d3: shifted, sel: c.bits(c.in('op'), 1, 0) });
@@ -308,6 +316,18 @@ export function standardLibrary() {
     c.out('re', ctl.memRead);
     c.out('halted', ctl.halt);
   });
+
+  // Where the processor's blocks are drawn: data flows left to right along the
+  // top, and the program counter and its helpers sit underneath.
+  const places = {
+    fields: [130, 0], control: [130, 160], asel: [330, 10], bsel: [330, 120], regs: [480, 40],
+    flags: [480, 240], operand: [640, 190], alu: [790, 110], writeback: [940, 30],
+    branch: [330, 420], stack: [500, 500], nextpc: [690, 420], pc: [880, 440],
+    inc: [500, 640], 'high1': [730, 620],
+  };
+  for (const part of lib.get('CPU').parts) {
+    if (places[part.id]) [part.x, part.y] = places[part.id];
+  }
 
   return lib;
 }

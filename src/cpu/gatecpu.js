@@ -7,7 +7,7 @@ import { Bus } from './bus.js';
 
 let netlist = null;
 export function cpuNetlist() {
-  netlist ||= flatten(standardLibrary(), 'CPU');
+  netlist ||= flatten(standardLibrary(), 'CPU', { probes: true });
   return netlist;
 }
 
@@ -67,6 +67,13 @@ export class GateCpu {
       sim.set('rdata', bus.read(this.value(pins.addr)));
       sim.evalFrom('rdata');
     }
+  }
+
+  // For drawings: shows the signals of the instruction about to run, without
+  // touching memory or the devices.
+  preview() {
+    this.sim.set('instr', this.rom[this.pc] || 0);
+    this.sim.eval();
   }
 
   // One clock cycle.

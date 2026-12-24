@@ -16,7 +16,9 @@ export function parseEnd(text) {
   };
 }
 
-export function flatten(lib, top) {
+// With { probes: true } the result also says which nets every pin of every part
+// landed on, at every depth, so that a drawing can show live values.
+export function flatten(lib, top, { probes = false } = {}) {
   const def = typeof top === 'string' ? getChip(lib, top) : top;
   const parent = [];
   const newNet = () => parent.push(parent.length) - 1;
@@ -88,11 +90,14 @@ export function flatten(lib, top) {
     }
     for (const part of chip.parts) {
       const { nets, child } = partNets.get(part.id);
-      instantiate(child, nets, path ? `${path}.${part.id}` : part.id, inner);
+      const childPath = path ? `${path}.${part.id}` : part.id;
+      if (probes) probed.set(childPath, nets);
+      instantiate(child, nets, childPath, inner);
     }
   }
 
   const wired = new Set();
+  const probed = new Map();
   const inputs = {}; const outputs = {};
   const topNets = {};
   for (const p of def.inputs) topNets[p.name] = inputs[p.name] = bus(p.width);
@@ -117,6 +122,10 @@ export function flatten(lib, top) {
     // Where every top-level part pin ended up, for showing live values.
     netCount: 0,
   };
+  if (probes) {
+    net.probes = new Map([...probed].map(([path, nets]) => [path,
+      Object.fromEntries(Object.entries(nets).map(([pin, list]) => [pin, map(list)]))]));
+  }
   net.netCount = ids.size;
   net.gateCount = net.gates.length;
   net.dffCount = net.dffs.length;
