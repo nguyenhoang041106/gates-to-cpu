@@ -231,3 +231,59 @@ test('snake: r starts a new game after a crash', () => {
   assert.equal(cpu.bus.text, '');
   assert.equal(cpu.bus.screen[0x85], 3);
 });
+
+// ---- the smaller demonstrations, on the gate CPU ----
+
+function runToHalt(name, seed = 1) {
+  const cpu = new GateCpu(program(name), new Bus({ seed }));
+  runUntil(cpu, () => cpu.halted, 600000);
+  return cpu;
+}
+
+test('hello prints and draws', () => {
+  const cpu = runToHalt('hello');
+  assert.equal(cpu.bus.text, 'HELLO');
+  const lit = [...cpu.bus.screen.keys()].filter((i) => cpu.bus.screen[i]);
+  assert.deepEqual(lit, [0x55, 0x5a, 0x94, 0xab, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba]);
+});
+
+test('fibonacci prints every term below 32768', () => {
+  const want = [0, 1];
+  while (want.at(-1) + want.at(-2) < 32768) want.push(want.at(-1) + want.at(-2));
+  assert.equal(want.at(-1), 28657);
+  assert.equal(runToHalt('fibonacci').bus.text.trim(), want.join(' '));
+});
+
+test('primes prints the primes below 100', () => {
+  const want = [];
+  for (let n = 2; n < 100; n++) if (!want.some((p) => n % p === 0)) want.push(n);
+  assert.equal(runToHalt('primes').bus.text.trim(), want.join(' '));
+});
+
+test('sort leaves the same numbers in order, on screen too', () => {
+  for (const seed of [1, 2, 99]) {
+    const source = new Bus({ seed });
+    const want = Array.from({ length: 16 }, () => (source.random() & 15) + 1).sort((a, b) => a - b);
+    const cpu = runToHalt('sort', seed);
+    assert.deepEqual([...cpu.bus.ram.slice(64, 80)], want, `seed ${seed}`);
+    const heights = Array.from({ length: 16 }, (_, x) => Array.from({ length: 16 }, (_, y) => (cpu.bus.screen[y * 16 + x] ? 1 : 0)).reduce((a, b) => a + b));
+    assert.deepEqual(heights, want, `bars, seed ${seed}`);
+  }
+});
+
+test('paint moves, wraps and clears', () => {
+  const cpu = new GateCpu(program('paint'), new Bus());
+  const press = (keys) => {
+    for (const k of keys) cpu.bus.pressKey(k.charCodeAt(0));
+    runUntil(cpu, () => cpu.bus.keys.length === 0);
+    for (let i = 0; i < 200; i++) cpu.step();
+  };
+  press('3dd');
+  assert.deepEqual([cpu.bus.screen[0x77], cpu.bus.screen[0x78], cpu.bus.screen[0x79]], [3, 3, 3]);
+  press('x');
+  assert.equal(cpu.bus.screen.filter(Boolean).length, 1);
+  press('dddddddd'); // column 9 + 8 wraps to column 1 of the same row
+  assert.equal(cpu.bus.screen[0x71], 3);
+  press('aa');
+  assert.equal(cpu.bus.screen[0x7f], 3);
+});
