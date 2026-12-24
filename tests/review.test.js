@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { LEVELS, library, check } from '../src/levels/levels.js';
 import { assemble, AsmError } from '../src/asm/assembler.js';
 import { usableCircuit } from '../src/ui/circuit.js';
+import { Emulator } from '../src/cpu/emulator.js';
+import { Bus } from '../src/cpu/bus.js';
+import { program, runUntil } from './helpers.js';
 import { WORKBENCH } from '../src/ui/bench.js';
 
 const level = (id) => LEVELS.find((l) => l.id === id);
@@ -85,5 +88,55 @@ test('every pin of every workbench part can be connected to something', () => {
   for (const part of parts) {
     for (const p of part.inputs) assert.ok(sources.has(p.width), `${part.name}.${p.name}: nothing gives ${p.width} bits`);
     for (const p of part.outputs) assert.ok(sinks.has(p.width), `${part.name}.${p.name}: nothing takes ${p.width} bits`);
+  }
+});
+
+// ---------------------------------------------------------------- second review
+
+const lines = (...list) => list.join('\n');
+
+test('bounce acts on the newest key, so a held key cannot pile up', () => {
+  const cpu = new Emulator(program('bounce'), new Bus());
+  const paddle = () => [...cpu.bus.screen.slice(240)].indexOf(1);
+  const move = () => { const before = cpu.bus.frames; runUntil(cpu, () => cpu.bus.frames > before, 400000); };
+  move();
+  cpu.bus.pressKey(32);
+  for (const k of 'aaaaaaaaaaad') cpu.bus.pressKey(k.charCodeAt(0));
+  move();
+  assert.equal(paddle(), 7);
+  assert.equal(cpu.bus.keys.length, 0);
+});
+
+test('the keyboard level needs a program that waits for each key', () => {
+  const noWait = lines('loop: LD r1, [KEY]', "CMPI r1, '.'", 'JEQ done', 'SUBI r1, 32', 'ST r1, [CHAR]', 'JMP loop', 'done: HLT');
+  assert.equal(check(level('asm-keys'), noWait).pass, false);
+});
+
+const TIMES10 = ['times10: SHL r2, r1', 'SHL r3, r2', 'SHL r3', 'ADD r1, r2, r3', 'RET'];
+
+test('calls that never come back do not count as using a subroutine', () => {
+  const inline = [0, 1, 2].map((i) => `LD r1, [${i}]\nSHL r2, r1\nSHL r3, r2\nSHL r3\nADD r1, r2, r3\nST r1, [${i}]`);
+  const outcome = check(level('asm-call'), lines('CALL a', 'a: CALL b', 'b: CALL c', 'c:', ...inline, 'HLT'));
+  assert.equal(outcome.pass, false);
+  assert.match(outcome.message, /CALL/);
+  const loop = lines('CLR r4', 'loop: LD r1, [r4]', 'CALL times10', 'ST r1, [r4]', 'INC r4', 'CMPI r4, 3', 'JNE loop', 'HLT', ...TIMES10);
+  assert.equal(check(level('asm-call'), loop).pass, true, 'one CALL in a loop is a fine answer');
+});
+
+test('hand assembly accepts spaces, comments and working notes', () => {
+  const encode = level('asm-encode');
+  let i = 0;
+  const written = encode.starter.replace(/= 0x$/gm, () => {
+    const hexed = HAND[i++].toString(16).padStart(4, '0');
+    return `= 0x${hexed.slice(0, 2)} ${hexed.slice(2)}   ; word ${i} = done`;
+  });
+  const outcome = check(encode, `opcode LDI = 1\n; notes: rd = 1\n${written}`);
+  assert.equal(outcome.pass, true, outcome.message);
+});
+
+test('a saved drawing with impossible positions is rejected', () => {
+  const pin = (name) => [{ name, width: 1 }];
+  for (const [x, y] of [['q', 0], [0, NaN], [null, 0], [Infinity, 0]]) {
+    assert.equal(usableCircuit(library, pin('a'), pin('out'), { parts: [{ id: 'n', chip: 'NAND', x, y }], wires: [] }), false, `${x},${y}`);
   }
 });

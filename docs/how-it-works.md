@@ -70,8 +70,9 @@ This is a **single-cycle** design: simple to follow, but the slowest instruction
 set the clock speed in real hardware.
 
 The longest chain of gates a signal crosses between a start point (a flip-flop, the
-instruction or a byte from memory) and an end point is 66 NAND gates. In real hardware
-that chain limits the clock speed.
+instruction or a byte from memory) and an end point is 66 NAND gates. It starts at the
+instruction: decoding it and choosing which registers to read comes first. A load is slower
+still in real hardware, because the trip through data memory is outside this count.
 
 The processor is 2461 NAND gates and 167 flip-flops. Program memory, data memory and the
 devices are ordinary JavaScript.
@@ -124,10 +125,11 @@ not proof.
 **Why does carry mean "no borrow" after subtraction?** The hardware computes
 `a + NOT b + 1` and reports the adder's carry out. It is 1 exactly when `a >= b`.
 
-**What limits the clock speed of a single-cycle processor?** The longest path: here,
-register read, then the ripple-carry adder, then the multiplexers (66 gates in all). A
-load is worse, because data memory sits in the middle of it: register read, the ALU for
-the address, the memory itself, then the multiplexers and the register write. A carry-lookahead adder or a
+**What limits the clock speed of a single-cycle processor?** The longest path from one
+clock edge to the next. Inside this processor it is 66 gates: decode the instruction, read
+the registers, ripple the carry through the adder, then select and write back. A load is
+worse, because data memory sits in the middle of it: the ALU makes the address, the memory
+answers, and the answer still has to reach a register. A carry-lookahead adder or a
 pipeline would shorten the path.
 
 **How does your processor reset?** It does not. The simulator starts every flip-flop at

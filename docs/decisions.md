@@ -19,8 +19,9 @@ are the choices made and why.
 | Level checks compare behaviour, not wiring | Any correct design passes | A check is only as good as its test inputs |
 | Hand-placed positions for the processor blocks, automatic layout elsewhere | The automatic one made the processor unreadable | Positions must be updated if the processor changes |
 | Dark theme only, system fonts, no external assets | Works offline, one look to test | No light theme |
-| Program levels add three random tests at each check | Typed-in answers must not pass | A failure may show different values on the next try |
-| The subroutine level counts executed `CALL`s | Its point is the subroutine, not the numbers | A correct answer without `CALL` is refused |
+| Program levels with input add three random tests at each check | Typed-in answers must not pass | A failure may show different values on the next try |
+| The keyboard level types one key at a time | A program that never waits for a key must not pass | The check runs a few more cycles |
+| The subroutine level wants one address called three times, with returns | Its point is the subroutine, not the numbers | A correct answer without `CALL` is refused |
 | Watching a lesson run has its own page, with memory and a box to type in | "My program" must not be overwritten, and the lesson's values need to be visible | It starts from the first test values only |
 | Saved drawings are checked before loading | An old or damaged one broke the page | A drawing that fails the check is dropped for the starting one |
 | Progress kept in the browser's local storage | No server or account | Lost if the browser data is cleared |

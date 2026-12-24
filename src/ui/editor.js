@@ -17,7 +17,7 @@ export class Editor {
     this.values = Object.fromEntries(inputs.map((p) => [p.name, 0]));
 
     this.palette = h('div', { class: 'palette', role: 'toolbar', 'aria-label': 'parts' },
-      parts.map((name) => h('button', { type: 'button', class: 'chip-btn', 'data-part': name, onclick: () => this.schematic.addPart(name), text: `+ ${name}` })));
+      parts.map((name) => h('button', { type: 'button', class: 'chip-btn', 'data-part': name, onclick: () => this.schematic.addPart(name, { minScale: this.#readable() }), text: `+ ${name}` })));
     this.message = h('p', { class: 'editor-message', 'aria-live': 'polite' });
     const tools = h('div', { class: 'tools' },
       h('button', { type: 'button', 'data-tool': 'delete', onclick: () => this.schematic.deleteSelected(), text: 'Delete' }),
@@ -25,11 +25,12 @@ export class Editor {
       h('span', { class: 'spacer' }),
       h('button', { type: 'button', 'aria-label': 'zoom out', onclick: () => this.schematic.zoom(1 / 1.25), text: '−' }),
       h('button', { type: 'button', 'aria-label': 'zoom in', onclick: () => this.schematic.zoom(1.25), text: '+' }),
-      h('button', { type: 'button', 'data-tool': 'fit', onclick: () => this.schematic.fit(), text: 'Fit' }));
+      h('button', { type: 'button', 'data-tool': 'fit', onclick: () => { this.schematic.fit(); this.note.hidden = true; }, text: 'Fit' }));
     const stage = h('div', { class: 'stage' });
+    this.note = h('p', { class: 'note editor-note', hidden: true, text: 'Part of the drawing is out of view: drag the background to move it, or press Fit to see it all.' });
     this.switches = h('div', { class: 'switches' });
     this.readout = h('div', { class: 'readout' });
-    host.append(this.palette, tools, stage, this.message, this.switches, this.readout);
+    host.append(this.palette, tools, this.note, stage, this.message, this.switches, this.readout);
 
     this.schematic = new Schematic(stage, {
       lib, editable: true,
@@ -46,11 +47,15 @@ export class Editor {
   load(circuit, { remember = false } = {}) {
     if (remember && this.schematic.parts) this.schematic.history.push(JSON.stringify(this.schematic.circuit()));
     this.schematic.load({ inputs: this.inputs, outputs: this.outputs, ...circuit }, { keepHistory: remember });
+    this.message.textContent = '';
     this.#buildSwitches();
     this.#simulate();
     // A drawing too big to read starts at its top left corner; Fit shows all of it.
-    requestAnimationFrame(() => this.schematic.fit({ minScale: window.innerWidth < 600 ? 0.7 : 0.55 }));
+    requestAnimationFrame(() => { this.note.hidden = !this.schematic.fit({ minScale: this.#readable() }); });
   }
+
+  // The smallest zoom at which pin names can still be read.
+  #readable() { return window.innerWidth < 600 ? 0.7 : 0.55; }
 
   circuit() { return this.schematic.circuit(); }
 

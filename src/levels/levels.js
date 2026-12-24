@@ -659,6 +659,7 @@ function checkDatapath(sim) {
 }
 
 const MAX_CYCLES = 20000;
+const KEY_GAP = 200; // clock cycles between typed keys
 
 export function checkProgram(level, source) {
   let words;
@@ -672,11 +673,19 @@ export function checkProgram(level, source) {
   for (const test of tests) {
     const bus = new Bus();
     for (const [addr, value] of Object.entries(test.ram || {})) bus.ram[addr] = value;
-    for (const key of test.keys || '') bus.pressKey(key.charCodeAt(0));
+    // Keys arrive one at a time, some while after the last one was taken, as from a
+    // person typing. A program that does not wait for them sees zeros.
+    const typing = [...(test.keys || '')];
+    let quiet = 0;
     const machine = new GateCpu(words, bus);
-    let calls = 0;
+    const calls = new Map(); // times each address was called
+    let returns = 0;
     for (let i = 0; i < MAX_CYCLES && !machine.halted; i++) {
-      if ((words[machine.state().pc] >>> 12) === OP.CALL) calls++;
+      quiet = bus.keys.length ? 0 : quiet + 1;
+      if (typing.length && quiet >= KEY_GAP) bus.pressKey(typing.shift().charCodeAt(0));
+      const word = words[machine.state().pc] || 0;
+      if ((word >>> 12) === OP.CALL) calls.set(word & 0xfff, (calls.get(word & 0xfff) || 0) + 1);
+      if ((word >>> 12) === OP.RET) returns++;
       machine.step();
     }
     const given = test.ram ? `With ${Object.entries(test.ram).map(([a, v]) => `RAM[${a}]=${v}`).join(' ')}` : test.keys ? `With the keys "${test.keys}"` : 'After running';
@@ -689,7 +698,10 @@ export function checkProgram(level, source) {
     for (const [at, want] of Object.entries(screen || {})) {
       if (bus.screen[at] !== want) return fail(`Pixel row ${at >> 4}, column ${at & 15} should be colour ${want}, got ${bus.screen[at]}.`);
     }
-    if (calls < (level.calls || 0)) return fail(`The answers are right, but use CALL for each of the ${level.calls} values: it ran ${calls} time${calls === 1 ? '' : 's'}.`);
+    const most = Math.max(0, ...calls.values());
+    if (level.calls && (most < level.calls || returns < level.calls)) {
+      return fail(`The answers are right, but one subroutine should do the work: CALL it for each of the ${level.calls} values and come back with RET.`);
+    }
   }
   return pass(`Passed ${tests.length} test${tests.length === 1 ? '' : 's'} on the gate-level processor.`);
 }
@@ -702,10 +714,12 @@ function wrongPart(got, want) {
 }
 
 export function checkEncoding(level, attempt) {
-  const answers = attempt.split('\n').filter((line) => line.includes('=') && !line.trim().startsWith(';'))
-    .map((line) => line.slice(line.lastIndexOf('=') + 1).trim());
+  // Only lines of the sheet count: notes around them and comments are ignored.
+  const plain = (text) => text.replace(/\s+/g, '').toLowerCase();
+  const answers = new Map(attempt.split('\n').map((line) => line.split(';')[0]).filter((line) => line.includes('='))
+    .map((line) => [plain(line.slice(0, line.indexOf('='))), plain(line.slice(line.indexOf('=') + 1))]));
   for (const [i, line] of level.source.entries()) {
-    const text = answers[i] || '';
+    const text = answers.get(plain(line)) || '';
     const at = `Line ${i + 1} (${line})`;
     const m = /^(?:0x)?([0-9a-f]{1,4})$/i.exec(text);
     if (!m) return fail(`${at}: write the word as up to four hexadecimal digits after "= 0x".`);

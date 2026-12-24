@@ -31,7 +31,8 @@
 
 A second AI agent, given the requirements but not the history of the build, reviewed commit
 0d1d913. Its findings are summarised in `PROGRESS.md`, and each fix has a test. It is a model
-checking a model, not a person checking the work, and the fixes were not reviewed again.
+checking a model, not a person checking the work. A second agent reviewed the changes made
+after that commit; the fixes for its findings were not reviewed again.
 
 ## Running them
 

@@ -95,6 +95,7 @@ export function computerView(host, { programId, go }) {
   });
   const net = cpuNetlist();
 
+  const memoryPanel = watched.length ? h('div', {}, h('h3', { text: 'Data memory' }), memoryView) : null;
   // A clicked button keeps the focus, and Enter would press it again.
   const release = (e) => { if (e.detail) e.target.closest('button')?.blur(); };
   host.append(h('div', { class: 'computer', onclick: release },
@@ -114,10 +115,12 @@ export function computerView(host, { programId, go }) {
       h('div', { class: 'monitor' }, screen, h('div', {}, number, terminal)),
       KEYS_FOR[id]?.includes('pad') ? keypad : null,
       KEYS_FOR[id]?.includes('arrows') ? arrows : null,
-      typed ? typing : null),
+      typed ? typing : null,
+      // A lesson's values sit beside the screen, so a phone shows them without scrolling.
+      lesson ? memoryPanel : null),
     h('section', { class: 'panel inside' },
       h('h2', { text: 'Registers' }), status, now, registers,
-      watched.length ? [h('h3', { text: 'Data memory' }), memoryView] : null,
+      lesson ? null : memoryPanel,
       h('h3', { text: 'Listing' }), listing),
     h('section', { class: 'panel wide' },
       h('h2', { text: 'Inside the processor' }),

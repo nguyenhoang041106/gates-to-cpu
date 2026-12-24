@@ -49,8 +49,15 @@ wait:
     JLO wait
     ST r1, [LAST]
 
-    ; ---- the paddle ----
+    ; ---- the paddle: only the newest key counts, so a held key cannot pile up ----
     LD r1, [KEY]
+newer:
+    LD r2, [KEY]
+    CMPI r2, 0
+    JEQ steer
+    MOV r1, r2
+    JMP newer
+steer:
     LD r2, [PADDLE]
     CMPI r1, 'a'
     JNE not_left

@@ -306,6 +306,16 @@ for (const size of ['desktop', 'phone']) {
     await drag(page, await pin(page, `${id}.out`), await pin(page, `${id}.a`));
     await drag(page, await pin(page, 'a'), await pin(page, 'b'));
     await page.click('text=Clear the board');
+    // A warning about the old circuit goes with the circuit.
+    await page.click('[data-part="NAND"]');
+    const nand = await page.locator('.stage .part').getAttribute('data-node');
+    await scrollToStage(page);
+    await drag(page, await pin(page, 'a'), await pin(page, `${nand}.a`));
+    await drag(page, await pin(page, `${nand}.out`), await pin(page, `${nand}.b`));
+    await page.click('button[data-input="a"]');
+    assert.match(await text(page, '.editor-message'), /never settles/);
+    await page.click('text=Clear the board');
+    assert.equal(await text(page, '.editor-message'), '');
     await page.reload();
     await page.waitForSelector('.stage');
     assert.equal(await page.locator('.stage .part').count(), 0);
@@ -357,6 +367,38 @@ for (const size of ['desktop', 'phone']) {
     assert.ok(added.x >= stage.x && added.y >= stage.y && added.x + added.width <= stage.x + stage.width + 1
       && added.y + added.height <= stage.y + stage.height + 1, 'the new part is out of sight');
   });
+  await session(size, 'review: adding parts to a big drawing keeps it readable', async (page) => {
+    const scale = () => page.evaluate(() => Number(/scale\(([\d.]+)\)/.exec(document.querySelector('.stage').innerHTML)[1]));
+    await open(page, 'learn/not');
+    assert.equal(await page.locator('.editor-note').isVisible(), false);
+    await open(page, 'learn/datapath');
+    await page.waitForTimeout(200);
+    const least = Math.min(await scale(), size === 'phone' ? 0.69 : 0.54);
+    for (const chip of ['FIELDS', 'CONTROL', 'REGFILE', 'ALU', 'FLAGS', 'MUX3B']) {
+      await page.click(`.palette [data-part="${chip}"]`);
+    }
+    assert.ok(await scale() >= least - 0.001, `zoom fell to ${await scale()}`);
+    const stage = await page.locator('.stage svg').boundingBox();
+    const added = await page.locator('.stage .part.selected > rect').boundingBox();
+    assert.ok(added.x >= stage.x - 1 && added.y >= stage.y - 1 && added.x + added.width <= stage.x + stage.width + 1
+      && added.y + added.height <= stage.y + stage.height + 1, 'the new part is out of sight');
+    if (size === 'phone') {
+      await open(page, 'learn/cpu');
+      await page.waitForTimeout(200);
+      assert.match(await text(page, '.editor-note'), /Fit/);
+      await page.click('[data-tool="fit"]');
+      assert.equal(await page.locator('.editor-note').isVisible(), false);
+    }
+  });
+
+  await session(size, 'review: a lesson run shows memory without scrolling past the program', async (page) => {
+    await open(page, 'computer/lesson-asm-add');
+    const memory = await page.locator('.memory').boundingBox();
+    if (size === 'phone') {
+      assert.ok(memory.y + memory.height <= 780, `memory ends at ${Math.round(memory.y + memory.height)}px`);
+    }
+  });
+
 }
 
 await browser.close();

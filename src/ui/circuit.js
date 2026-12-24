@@ -7,6 +7,7 @@ export function usableCircuit(library, inputs, outputs, circuit) {
   const parts = new Map();
   for (const part of circuit.parts) {
     if (!part || typeof part.id !== 'string' || parts.has(part.id) || !library.has(part.chip)) return false;
+    if ([part.x, part.y].some((at) => at !== undefined && !Number.isFinite(at))) return false;
     parts.set(part.id, library.get(part.chip));
   }
   return circuit.wires.every((wire) => Array.isArray(wire) && wire.length === 2

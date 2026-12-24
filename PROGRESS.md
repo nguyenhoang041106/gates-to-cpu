@@ -13,7 +13,10 @@ Newest first. Each milestone ends with a local commit that passes its tests.
   address on loads; program levels could be passed by typing in the answers; watching a lesson
   run overwrote "My program"; several parts on the workbench had pins nothing could reach.
 - Added a level on assembling by hand, so that the course teaches that stage too (30 levels).
-- The fixes themselves have not had a second independent review.
+- A second agent then reviewed everything changed since that commit. It found no critical
+  defect, three important ones (the bounce game queued held keys, the keyboard level accepted
+  a program that never waits, an old warning stayed on screen) and six smaller ones. All nine
+  are fixed and the testable ones have tests. These last fixes have not been reviewed again.
 
 ## Milestone 4: browser app (2026-12-25)
 

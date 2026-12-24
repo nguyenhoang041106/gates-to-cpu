@@ -199,7 +199,7 @@ export class Schematic {
   // from its top left corner instead, for the reader to pan.
   fit({ minScale = 0 } = {}) {
     const rect = this.svg.getBoundingClientRect();
-    if (!rect.width) return;
+    if (!rect.width) return false;
     const xs = []; const ys = [];
     for (const part of this.parts) {
       const b = this.#box(part);
@@ -212,6 +212,7 @@ export class Schematic {
     this.view = { k, x: (rect.width - (maxX - minX) * k) / 2 - minX * k, y: (rect.height - (maxY - minY) * k) / 2 - minY * k };
     if (k < minScale) this.view = { k: minScale, x: 12 - minX * minScale, y: 12 - minY * minScale };
     this.#transform();
+    return k < minScale; // true when part of the drawing is out of view
   }
 
   zoom(factor, clientX, clientY) {
@@ -244,7 +245,7 @@ export class Schematic {
     return found ? { x: middle.x + found[0], y: middle.y + found[1] } : middle;
   }
 
-  addPart(chip) {
+  addPart(chip, { minScale = 0 } = {}) {
     const def = this.lib.get(chip);
     const stem = chip.toLowerCase();
     let n = 1;
@@ -257,8 +258,16 @@ export class Schematic {
     // A crowded board grows past the edge: show all of it again.
     const box = this.#box(this.parts.at(-1));
     const { x, y, k } = this.view;
+    const least = Math.min(k, minScale);
     const view = this.svg.getBoundingClientRect();
-    if (box.x * k + x < 0 || box.y * k + y < 0 || (box.x + box.w) * k + x > view.width || (box.y + box.h) * k + y > view.height) this.fit();
+    if (box.x * k + x < 0 || box.y * k + y < 0 || (box.x + box.w) * k + x > view.width || (box.y + box.h) * k + y > view.height) {
+      this.fit();
+      // Rather than shrink past reading, stay close and move to the new part.
+      if (this.view.k < least) {
+        this.view = { k: least, x: view.width / 2 - (box.x + box.w / 2) * least, y: view.height / 2 - (box.y + box.h / 2) * least };
+        this.#transform();
+      }
+    }
   }
 
   connect(a, b) {
