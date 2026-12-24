@@ -9,6 +9,7 @@ import { cpuView } from './cpuview.js';
 export const PROGRAMS = {
   calculator: ['Calculator', 'Type a sum, then =. Numbers from -32768 to 32767. c clears.'],
   snake: ['Snake (game)', 'Press an arrow (or w s d) to start, then steer. After a crash press r.'],
+  bounce: ['Bounce (game)', 'Keep the ball up: press an arrow to start, then move with left and right (or a and d). After a miss press r.'],
   paint: ['Paint', 'Arrows or w a s d move the pen, 1 to 7 pick a colour, 0 rubs out, x clears.'],
   hello: ['Hello', 'The smallest program: a word and a face.'],
   fibonacci: ['Fibonacci', '16-bit addition on an 8-bit processor.'],
@@ -18,12 +19,12 @@ export const PROGRAMS = {
 };
 // Which on-screen keys each program has a use for.
 const KEYS_FOR = {
-  calculator: ['pad'], snake: ['arrows'], paint: ['arrows', 'pad'], mine: ['pad', 'arrows'],
+  calculator: ['pad'], snake: ['arrows'], bounce: ['arrows'], paint: ['arrows', 'pad'], mine: ['pad', 'arrows'],
   hello: [], fibonacci: [], primes: [], sort: [],
 };
 const SPEEDS = [[2, '2 Hz (watch each step)'], [20, '20 Hz'], [1000, '1 kHz'], [20000, '20 kHz'], [100000, '100 kHz'], [Infinity, 'As fast as possible']];
 const COLOURS = ['#0b0f18', '#3d8bff', '#46c46a', '#b6f36a', '#ff5d5d', '#c58cff', '#ffd24a', '#f2f5fa'];
-const DISPLAY_SPEED = { calculator: 100000, snake: 20000, paint: 20000, hello: 20, fibonacci: 20000, primes: 20000, sort: 20000, mine: 20 };
+const DISPLAY_SPEED = { calculator: 100000, snake: 20000, bounce: 20000, paint: 20000, hello: 20, fibonacci: 20000, primes: 20000, sort: 20000, mine: 20 };
 
 export function computerView(host, { programId, go }) {
   const id = PROGRAMS[programId] ? programId : 'calculator';

@@ -90,6 +90,8 @@ word. Short forms such as `MOV` become real instructions here.
 - **Snake.** The body is a ring of positions in memory: add a head, remove the tail. A
   position is one byte, row in the top half and column in the bottom half, so moving down
   is adding 16. The game reads the timer to move at a steady pace.
+- **Bounce.** A ball and a three-square paddle. Direction is stored as 1 or 255, which is
+  -1 in eight bits, so moving is always an addition.
 
 ## 8. Speed
 

@@ -13,6 +13,7 @@
 | Exported gates | Icarus Verilog 12.0 | 4 random programs of 5,000 cycles and every program in `src/programs` for 30,000 cycles |
 | Calculator | a JavaScript model of a pocket calculator | 400 random key sequences on the emulator, plus sums on the gates |
 | Snake | a JavaScript model of the game | 30 games on the emulator, 120 moves on the gates |
+| Bounce | a JavaScript model of its rules | a 600-move rally, 25 games with random keys, a miss on the gates |
 | Course checks | specifications written apart from the solutions | every solution passes; an empty drawing fails |
 | Interface | Chrome at 1366 px and 375 px | `tests/e2e/run.mjs` |
 

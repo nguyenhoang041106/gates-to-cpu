@@ -252,7 +252,7 @@ for (const size of ['desktop', 'phone']) {
 
   await session(size, 'every demonstration program loads and runs; other pages open', async (page) => {
     await open(page, 'computer/hello');
-    for (const id of ['hello', 'fibonacci', 'primes', 'sort', 'paint']) {
+    for (const id of ['hello', 'fibonacci', 'primes', 'sort', 'bounce', 'paint']) {
       await page.selectOption('.program-picker', id);
       await page.waitForFunction(() => Number(document.querySelector('.status').textContent.replace(/[^0-9]/g, '')) > 0, null, { timeout: 10000 });
       await page.waitForTimeout(id === 'sort' ? 2500 : 700);
