@@ -44,7 +44,14 @@ make a **flip-flop**: it copies its input only at the moment the clock rises.
 
 The course builds all of this from NAND gates. In the running processor the D flip-flop
 is a primitive of the simulator, because feedback loops would rule out the fast
-compiled simulator. A test checks that the NAND version behaves like a flip-flop.
+compiled simulator. To show that nothing depends on that shortcut, one test rebuilds the
+whole processor with every flip-flop made from NAND gates (3964 gates and no primitives
+but constants) and runs it against the emulator.
+
+That test also shows something a drawing hides. The processor has no **reset** line, so
+those flip-flops power up holding whatever the gates settle to, which in this simulator
+is 1 in every bit: the program counter starts at 4095, not 0. The fast simulator simply
+starts every flip-flop at 0. Real hardware would need a reset signal.
 
 ## 5. The processor
 
@@ -61,6 +68,10 @@ Each clock cycle, in order:
 
 This is a **single-cycle** design: simple to follow, but the slowest instruction would
 set the clock speed in real hardware.
+
+The longest chain of gates a signal crosses between a start point (a flip-flop, the
+instruction or a byte from memory) and an end point is 66 NAND gates. In real hardware
+that chain limits the clock speed.
 
 The processor is 2461 NAND gates and 167 flip-flops. Program memory, data memory and the
 devices are ordinary JavaScript.
@@ -112,8 +123,13 @@ not proof.
 `a + NOT b + 1` and reports the adder's carry out. It is 1 exactly when `a >= b`.
 
 **What limits the clock speed of a single-cycle processor?** The longest path: here,
-register read, then the ripple-carry adder, then the multiplexers, then register write. A
-carry-lookahead adder or a pipeline would shorten it.
+register read, then the ripple-carry adder, then the multiplexers (66 gates in all). A
+load is worse, because memory sits in the middle of it. A carry-lookahead adder or a
+pipeline would shorten the path.
+
+**How does your processor reset?** It does not. The simulator starts every flip-flop at
+zero. With flip-flops built from gates they start at 1, so real hardware would need a
+reset input that clears at least the program counter.
 
 **Why is the call stack in hardware?** Without it `CALL` would need somewhere to put the
 return address and a stack pointer. Eight registers in a line are simple, at the price of

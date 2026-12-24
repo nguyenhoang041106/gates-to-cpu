@@ -8,6 +8,8 @@
 | ALU | JavaScript arithmetic | all 1,048,576 combinations of a, b, operation and carry |
 | Register file, stack, flip-flop from NAND | hand-written expectations | `tests/library.test.js` |
 | Processor | `src/cpu/emulator.js`, which shares no logic with the gates | 80,000 random instructions compared one by one |
+| Processor with NAND flip-flops | the emulator, started from the same power-up state | 3 random programs of 1,500 cycles |
+| Longest gate chain | a separate recursive walk | adder, ALU and processor |
 | Exported gates | Icarus Verilog 12.0 | 4 random programs of 5,000 cycles and every program in `src/programs` for 30,000 cycles |
 | Calculator | a JavaScript model of a pocket calculator | 400 random key sequences on the emulator, plus sums on the gates |
 | Snake | a JavaScript model of the game | 30 games on the emulator, 120 moves on the gates |

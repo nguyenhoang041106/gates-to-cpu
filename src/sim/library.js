@@ -331,3 +331,10 @@ export function standardLibrary() {
 
   return lib;
 }
+
+// The same library with the flip-flop inside every stored bit built from NAND
+// gates. Circuits made with it need the event-driven simulator.
+export function withNandFlipFlops(lib) {
+  const bit = lib.get('BIT');
+  return new Map(lib).set('BIT', { ...bit, parts: bit.parts.map((p) => (p.chip === 'DFF' ? { ...p, chip: 'DFF_NAND' } : p)) });
+}

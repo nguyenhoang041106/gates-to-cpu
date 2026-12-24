@@ -1,5 +1,6 @@
 import { h } from './dom.js';
 import { cpuNetlist } from '../cpu/gatecpu.js';
+import { longestChain } from '../sim/depth.js';
 
 const INSTRUCTIONS = [
   ['ADD ADC SUB SBC rd, rs, rt', 'add and subtract; ADC and SBC use the carry'],
@@ -21,6 +22,7 @@ export function aboutView(host) {
   host.append(h('section', { class: 'page' },
     h('h2', { text: 'Reference' }),
     h('p', { text: `The processor is ${net.gateCount.toLocaleString('en-US')} NAND gates and ${net.dffCount} D flip-flops, simulated one by one in your browser. The flip-flop itself can be built from NAND gates, as the Memory levels show.` }),
+    h('p', { text: `The longest chain of gates between two clock edges is ${longestChain(net)} NAND gates. In real hardware that chain would set the highest clock speed. The processor has no reset line: rebuilt with NAND flip-flops, every bit powers up as 1.` }),
     h('p', { text: 'Not built from gates: program memory (4096 instructions of 16 bits), data memory (256 bytes), the screen, keyboard, random numbers, timer and displays. Those are ordinary JavaScript. The assembler is too.' }),
     h('h3', { text: 'Instructions' }),
     h('p', { text: 'Eight 8-bit registers r0 to r7; r0 is always 0. Carry after a subtraction or compare means "no borrow": JC jumps when the first number was at least as large as the second.' }),
