@@ -30,4 +30,4 @@ are the choices made and why.
 
 - No pipeline, interrupts or writable program memory.
 - No account, sharing or cloud save.
-- No push to GitHub: that waits for approval.
+- Nothing was pushed or published during the unattended build; both happened after approval.

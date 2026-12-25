@@ -46,7 +46,6 @@ Newest first. Each milestone ends with a local commit that passes its tests.
 
 ## Next
 
-- Put the repository on GitHub (`nguyenhoang041106/gates-to-cpu` was not reachable from the
-  build session). The workflow files have never run.
+- On GitHub since 25 December 2026; the test and pages workflows both pass.
 - Try it on a real phone and in Firefox and Safari.
 - Ideas not started: a timing view of the longest path, interrupts, saving drawings to a file.
